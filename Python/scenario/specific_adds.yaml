@@ -1,0 +1,11 @@
+name: "Specific adds 2026Q2-Q4"
+start_month: 2025-10
+months: 12
+uplift:
+  vehicles:
+    - monthly_kms: 2200
+      vehicle_type: "LCV"
+      fuel: "DIESEL"
+    - monthly_kms: 1800
+      vehicle_type: "SUV"
+      fuel: "GASOLINA"

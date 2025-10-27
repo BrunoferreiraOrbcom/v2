@@ -1,0 +1,9 @@
+name: "+5 vehicles 2026"
+start_month: 2025-10
+months: 12
+uplift:
+  new_vehicles: 5
+  monthly_kms_per_vehicle: 2500
+  group_keys:
+    - vehicle_type
+    - fuel

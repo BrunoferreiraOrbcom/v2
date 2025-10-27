@@ -1,0 +1,17 @@
+Set-Location "C:\Users\brunoferreira\OneDrive - Orbcom\Orbcom-wksbrunoferreira\AI\Feet\Forecast\v2\Python"
+ 
+python .\src\cli_forecast_fuel.py --purge --start-date 2022-01-01 --horizon-months 12 --verbose
+python .\src\cli_forecast_tolls.py --purge --start-date 2022-01-01 --horizon-months 12 --verbose
+python .\src\cli_forecast_maintenance.py --purge --start-date 2022-01-01 --horizon-months 12 --verbose --align-global-start --growth-cap 0.3 --floor-pct 0.03 --ramp-in-months 3
+
+# Discrete/flat small-series cost types
+python .\src\cli_forecast_inspect.py  --purge --start-date 2022-01-01 --horizon-months 12 --verbose
+python .\src\cli_forecast_accident.py --purge --start-date 2022-01-01 --horizon-months 12 --verbose
+python .\src\cli_forecast_taxes.py    --purge --start-date 2022-01-01 --horizon-months 12 --verbose
+python .\src\cli_forecast_others.py   --purge --start-date 2022-01-01 --horizon-months 12 --mode historical --verbose
+
+
+
+python src/cli_forecast_fuel.py --verbose --purge --horizon-months 12 --scenario-file .\scenario\plus5.yaml --scenario-purge --scenario-name "+5 vehicles 2026"
+python src/cli_forecast_tolls.py --verbose --purge --horizon-months 12 --scenario-file .\scenario\plus5.yaml --scenario-purge --scenario-name "+5 vehicles 2026"
+python src/cli_forecast_maintenance.py --verbose --purge --horizon-months 12 --scenario-file .\scenario\plus5.yaml --scenario-purge --scenario-name "+5 vehicles 2026"

@@ -1,0 +1,15 @@
+pandas>=2.2.0
+numpy>=1.26.0
+lightgbm>=4.3.0
+python-dotenv==1.0.1
+SQLAlchemy>=2.0.0
+pyodbc>=5.0.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pyarrow>=15.0.0
+scikit-learn>=1.4.0
+mlflow>=2.14.0
+statsmodels==0.14.2
+PyYAML>=6.0.0
+#pip install -r requirements.txt --trusted-host pypi.org --trusted-host pypi.python.org --trusted-host files.pythonhosted.org
+#pip config set global.trusted-host "pypi.org pypi.python.org files.pythonhosted.org"
