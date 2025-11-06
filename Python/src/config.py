@@ -84,18 +84,49 @@ class AppConfig:
     )
 
 
-def get_config() -> AppConfig:
-    server = os.getenv("SQL_SERVER")
-    database = os.getenv("SQL_DATABASE")
-    username = os.getenv("SQL_USERNAME")
-    password = os.getenv("SQL_PASSWORD")
-    driver = os.getenv("SQL_ODBC_DRIVER", "ODBC Driver 17 for SQL Server")
+def get_config(tenant_name: str | None = None) -> AppConfig:
+    """
+    Get application configuration.
+    
+    Args:
+        tenant_name: Optional tenant name for multi-tenant support.
+                    If provided, uses tenant-specific environment variables.
+                    If None, falls back to legacy SQL_* variables.
+    
+    Returns:
+        AppConfig instance with database connection details.
+    """
+    if tenant_name:
+        # Multi-tenant mode: use tenant-specific variables
+        tenant_name = tenant_name.upper()
+        prefix = f"{tenant_name}_"
+        
+        server = os.getenv(f"{prefix}SQL_SERVER")
+        database = os.getenv(f"{prefix}SQL_DATABASE")
+        username = os.getenv(f"{prefix}SQL_USERNAME")
+        password = os.getenv(f"{prefix}SQL_PASSWORD")
+        driver = os.getenv(f"{prefix}SQL_DRIVER", "ODBC Driver 17 for SQL Server")
+        
+        if not server or not database:
+            raise ValueError(
+                f"Missing configuration for tenant: {tenant_name}\n"
+                f"Required: {prefix}SQL_SERVER, {prefix}SQL_DATABASE"
+            )
+    else:
+        # Legacy mode: use standard SQL_* variables
+        server = os.getenv("SQL_SERVER")
+        database = os.getenv("SQL_DATABASE")
+        username = os.getenv("SQL_USERNAME")
+        password = os.getenv("SQL_PASSWORD")
+        driver = os.getenv("SQL_ODBC_DRIVER") or os.getenv("SQL_DRIVER", "ODBC Driver 17 for SQL Server")
+        
+        if not server or not database:
+            raise ValueError(
+                "Missing SQL_SERVER or SQL_DATABASE environment variables. "
+                "Configure a .env file or environment variables."
+            )
+    
     trust = os.getenv("SQL_TRUST_SERVER_CERTIFICATE", "true").lower() in {"1", "true", "yes"}
-
-    if not server or not database:
-        raise ValueError(
-            "Missing SQL_SERVER or SQL_DATABASE environment variables. Configure a .env file or environment variables."
-        )
 
     return AppConfig(
         sql_server=server,

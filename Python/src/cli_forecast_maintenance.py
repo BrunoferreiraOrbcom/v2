@@ -42,6 +42,7 @@ def parse_date(s: str) -> datetime:
 
 def main():
     parser = argparse.ArgumentParser(description="Generate monthly maintenance forecasts")
+    parser.add_argument('--tenant', type=str, default=None, help='Tenant name (e.g., ORBCOM, JAT, CLIENT_A)')
     parser.add_argument('--start-date', type=parse_date, help='Start date (YYYY-MM-DD). Default: ~2 years ago')
     parser.add_argument('--end-date', type=parse_date, help='End date (YYYY-MM-DD). Default: today')
     parser.add_argument('--horizon-months', type=int, help='Forecast horizon (months)')
@@ -72,7 +73,7 @@ def main():
     log = logging.getLogger(__name__)
 
     try:
-        cfg = config.get_config()
+        cfg = config.get_config(args.tenant)
         log.info(f"Loaded config: server={cfg.sql_server}, db={cfg.sql_database}")
 
         horizon = args.horizon_months or cfg.horizon_months

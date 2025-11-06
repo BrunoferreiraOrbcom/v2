@@ -24,6 +24,7 @@ def parse_date(s: str) -> datetime:
 
 def main():
     parser = argparse.ArgumentParser(description="Generate OTHERS forecasts (flat baseline, no temporal pattern)")
+    parser.add_argument('--tenant', type=str, default=None, help='Tenant name (e.g., ORBCOM, JAT, CLIENT_A)')
     parser.add_argument('--start-date', type=parse_date)
     parser.add_argument('--end-date', type=parse_date)
     parser.add_argument('--horizon-months', type=int)
@@ -46,7 +47,7 @@ def main():
     setup_logging(args.verbose, args.debug)
     log = logging.getLogger(__name__)
 
-    cfg = config.get_config()
+    cfg = config.get_config(args.tenant)
     engine = db.get_engine(cfg)
     repo = OthersRepository(engine)
     cost_type_id = repo.resolve_cost_type_id([args.cost_type_code])

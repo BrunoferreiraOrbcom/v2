@@ -17,6 +17,7 @@ from scenarios.service import ScenarioService
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Generate monthly fuel forecasts and write to SQL Server")
+    p.add_argument("--tenant", type=str, default=None, help="Tenant name (e.g., ORBCOM, JAT, CLIENT_A)")
     p.add_argument("--start-date", type=str, default=None, help="History start date (YYYY-MM-DD); default auto")
     p.add_argument("--end-date", type=str, default=None, help="History end date (YYYY-MM-DD); default today")
     p.add_argument("--horizon-months", type=int, default=None, help="Forecast horizon in months (override config)")
@@ -40,7 +41,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    cfg = get_config()
+    cfg = get_config(args.tenant)
 
     # Logging setup
     logging.basicConfig(

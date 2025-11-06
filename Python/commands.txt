@@ -10,8 +10,10 @@ python .\src\cli_forecast_accident.py --purge --start-date 2022-01-01 --horizon-
 python .\src\cli_forecast_taxes.py    --purge --start-date 2022-01-01 --horizon-months 12 --verbose
 python .\src\cli_forecast_others.py   --purge --start-date 2022-01-01 --horizon-months 12 --mode historical --verbose
 
-
-
 python src/cli_forecast_fuel.py --verbose --purge --horizon-months 12 --scenario-file .\scenario\plus5.yaml --scenario-purge --scenario-name "+5 vehicles 2026"
 python src/cli_forecast_tolls.py --verbose --purge --horizon-months 12 --scenario-file .\scenario\plus5.yaml --scenario-purge --scenario-name "+5 vehicles 2026"
 python src/cli_forecast_maintenance.py --verbose --purge --horizon-months 12 --scenario-file .\scenario\plus5.yaml --scenario-purge --scenario-name "+5 vehicles 2026"
+
+python src/cli_forecast_fuel.py --tenant ORBCOM
+python run_multi_tenant.py --list-tenants
+python run_multi_tenant.py

@@ -64,12 +64,12 @@ class AccidentRepository:
                 evt.Code AS event_code,
                 ev.Description AS event_description,
                 EventDate AS event_date,
-                s.Name AS supplier_name,
+                s.supplier_name AS supplier_name,
                 stat.Code AS event_status
             FROM JAT_FM_ORB_AI.dbo.FM_EVENTS ev
             INNER JOIN JAT_FM_ORB_AI.dbo.FM_EVENT_TYPE evt 
                 ON evt.ID = ev.EventTypeId
-            LEFT JOIN JAT_FM_ORB_AI.dbo.FM_SUPPLIERS s 
+            LEFT JOIN dim_supplier s 
                 ON s.ID = ev.SupplierId
             LEFT JOIN JAT_FM_ORB_AI.dbo.FM_STATUS stat
                 ON stat.ID = ev.StatusId
@@ -104,10 +104,10 @@ class AccidentRepository:
         INNER JOIN dim_cost_type dim_cost_type ON f.cost_type_id = dim_cost_type.cost_type_id
         LEFT JOIN EventsData t ON t.FleetId = v.vehicle_key AND CAST(t.event_date AS DATE) = d.[date]
         WHERE UPPER(dim_cost_type.cost_type_code) = '{req.cost_type_code.upper()}'
-            AND d.[date] >= '{req.start_date.strftime('%Y-%m-%d')}'
-            AND d.[date] <= '{req.end_date.strftime('%Y-%m-%d')}'
+            AND d.date >= '{req.start_date.strftime('%Y-%m-%d')}'
+            AND d.date <= '{req.end_date.strftime('%Y-%m-%d')}'
             {vehicle_filter}
-        ORDER BY d.[date], f.vehicle_id
+        ORDER BY d.date, f.vehicle_id
         """
 
         with self.engine.connect() as conn:

@@ -62,12 +62,12 @@ class OthersRepository:
                 evt.Code AS event_code,
                 ev.Description AS event_description,
                 EventDate AS event_date,
-                s.Name AS supplier_name,
+                s.supplier_name AS supplier_name,
                 stat.Code AS event_status
             FROM JAT_FM_ORB_AI.dbo.FM_EVENTS ev
             INNER JOIN JAT_FM_ORB_AI.dbo.FM_EVENT_TYPE evt 
                 ON evt.ID = ev.EventTypeId
-            LEFT JOIN JAT_FM_ORB_AI.dbo.FM_SUPPLIERS s 
+            LEFT JOIN dim_supplier s 
                 ON s.ID = ev.SupplierId
             LEFT JOIN JAT_FM_ORB_AI.dbo.FM_STATUS stat
                 ON stat.ID = ev.StatusId

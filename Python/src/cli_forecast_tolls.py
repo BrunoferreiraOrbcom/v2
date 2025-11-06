@@ -50,6 +50,10 @@ def parse_date(date_str: str) -> datetime:
 def main():
     parser = argparse.ArgumentParser(description="Generate monthly tolls forecasts")
     
+    # Tenant configuration
+    parser.add_argument('--tenant', type=str, default=None,
+                       help='Tenant name (e.g., ORBCOM, JAT, CLIENT_A)')
+    
     # Date range
     parser.add_argument('--start-date', type=parse_date,
                        help='Start date for history (YYYY-MM-DD). Default: ~2 years ago')
@@ -90,7 +94,7 @@ def main():
     
     try:
         # Load configuration
-        config_obj = config.get_config()
+        config_obj = config.get_config(args.tenant)
         logger.info(f"Loaded config: server={config_obj.sql_server}, db={config_obj.sql_database}")
         
         # Override config with CLI arguments
