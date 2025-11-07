@@ -8,11 +8,13 @@ import os
 import sys
 import pandas as pd
 from dotenv import load_dotenv
+from sqlalchemy import text
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
 
-from db import create_connection
+from src.db import get_engine
+from src.config import get_config
 
 # Load environment
 load_dotenv()
@@ -20,11 +22,12 @@ load_dotenv()
 def analyze_fuel_forecasts():
     """Analyze latest fuel forecasts for seasonality and realism."""
     
-    conn = create_connection()
+    cfg = get_config()
+    engine = get_engine(cfg)
     
     # Query latest forecasts for analysis
     query = """
-    SELECT TOP 100
+    SELECT 
         f.date_id,
         f.vehicle_id,
         f.p10,
@@ -33,15 +36,17 @@ def analyze_fuel_forecasts():
         f.horizon_months,
         f.source_model,
         f.generated_at
-    FROM dbo.forecast_cost_monthly f
+    FROM forecast_cost_monthly f
     WHERE f.cost_type_id = 1  -- fuel
       AND f.model_version = 'v1'
       AND f.horizon_months = 12
     ORDER BY f.generated_at DESC, f.vehicle_id, f.date_id
+    LIMIT 100
     """
     
-    df = pd.read_sql(query, conn)
-    conn.close()
+    with engine.connect() as conn:
+        df = pd.read_sql(text(query), conn)
+    engine.dispose()
     
     if df.empty:
         print("No fuel forecast data found.")

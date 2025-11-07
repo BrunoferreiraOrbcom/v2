@@ -49,7 +49,7 @@ def main():
 
     cfg = config.get_config(args.tenant)
     engine = db.get_engine(cfg)
-    repo = OthersRepository(engine)
+    repo = OthersRepository(engine, schema=cfg.schema)
     cost_type_id = repo.resolve_cost_type_id([args.cost_type_code])
 
     if args.purge or args.purge_only:

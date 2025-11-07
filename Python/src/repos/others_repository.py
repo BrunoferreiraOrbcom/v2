@@ -22,16 +22,18 @@ class OthersDataRequest:
 
 
 class OthersRepository:
-    def __init__(self, engine: Engine):
+    def __init__(self, engine: Engine, schema: str = "forecast"):
         self.engine = engine
+        self.schema = schema
 
     def resolve_cost_type_id(self, codes: List[str]) -> int:
         codes_str = "', '".join(codes)
         query = f"""
-        SELECT TOP 1 cost_type_id 
-        FROM dim_cost_type 
+        SELECT cost_type_id 
+        FROM {self.schema}.dim_cost_type 
         WHERE UPPER(cost_type_code) IN ('{codes_str}')
         ORDER BY cost_type_id
+        LIMIT 1
         """
         with self.engine.connect() as conn:
             result = conn.execute(text(query)).fetchone()
@@ -48,64 +50,56 @@ class OthersRepository:
             vehicle_filter = f"AND f.vehicle_id IN ({vehicle_ids_str})"
 
         query = f"""
-        WITH MileageDiff AS (
-            SELECT
-                FleetId,
-                YEAR([Data]) AS [Year],
-                MONTH([Data]) AS [Month],
-                IIF(Kms - LAG(Kms) OVER (PARTITION BY FleetId ORDER BY [Data]) <= 0, NULL, Kms - LAG(Kms) OVER (PARTITION BY FleetId ORDER BY [Data])) AS KmsDiff
-            FROM
-                JAT_FM_ORB_AI.dbo.FM_FLEET_MILEAGE
-        ), EventsData AS (
-            SELECT 
-                FleetId,
-                evt.Code AS event_code,
-                ev.Description AS event_description,
-                EventDate AS event_date,
-                s.supplier_name AS supplier_name,
-                stat.Code AS event_status
-            FROM JAT_FM_ORB_AI.dbo.FM_EVENTS ev
-            INNER JOIN JAT_FM_ORB_AI.dbo.FM_EVENT_TYPE evt 
-                ON evt.ID = ev.EventTypeId
-            LEFT JOIN dim_supplier s 
-                ON s.ID = ev.SupplierId
-            LEFT JOIN JAT_FM_ORB_AI.dbo.FM_STATUS stat
-                ON stat.ID = ev.StatusId
-        ) 
-        SELECT d.[date] AS dt,
-               f.date_id AS date_key,
-               f.vehicle_id,
-               v.vehicle_key,
-               CAST(f.amount AS FLOAT) AS amount,
-               d.day_in_month,
-               d.workdays_in_month,
-               (
-                    SELECT AVG(KmsDiff) 
-                    FROM MileageDiff
-                    WHERE MileageDiff.Year = d.year
-                        AND MileageDiff.Month = d.Month
-                        AND MileageDiff.FleetId = v.vehicle_key
-               ) AS avg_monthly_kms,
-               (d.year - v.manufacture_year) car_age,
-               v.vehicle_type,
-               v.brand,
-               v.model,
-               v.Fuel,
-               t.event_code,
-               t.event_date,
-               t.event_description,
-               t.event_status,
-               t.supplier_name
-        FROM fact_cost_line_daily f
-        INNER JOIN dim_date d ON d.date_id = f.date_id
-        INNER JOIN dim_vehicle v ON v.vehicle_id = f.vehicle_id
-        INNER JOIN dim_cost_type dim_cost_type ON f.cost_type_id = dim_cost_type.cost_type_id
-        LEFT JOIN EventsData t ON t.FleetId = v.vehicle_key AND CAST(t.event_date AS DATE) = d.[date]
+         WITH mileage AS (
+        SELECT
+                fleet_milage_fleet_key AS fleet_key,
+                EXTRACT(YEAR FROM fleet_milage_date)::int  AS year,
+                EXTRACT(MONTH FROM fleet_milage_date)::int AS month,
+                SUM(fleet_milage_kmsfromlast) AS total_kms
+            FROM forecast.dim_fleet_mileage
+            GROUP BY
+                fleet_milage_fleet_key,
+                EXTRACT(YEAR FROM fleet_milage_date),
+                EXTRACT(MONTH FROM fleet_milage_date)
+            ORDER BY
+                fleet_milage_fleet_key,
+                year,
+                month
+        )
+        SELECT d.date AS dt,
+            f.date_id AS date_key,
+            f.vehicle_id,
+            v.vehicle_key,
+            CAST(f.amount AS double precision) AS amount,
+            d.day_in_month,
+            d.workdays_in_month,
+            (
+                    SELECT AVG(total_kms) 
+                    FROM mileage
+                    WHERE mileage.Year = d.year
+                        AND mileage.Month = d.Month
+                        AND mileage.fleet_key = v.vehicle_key
+            ) AS avg_monthly_kms,
+            (d.year - v.manufacture_year) car_age,
+            v.vehicle_type,
+            v.brand,
+            v.model,
+            v.Fuel,
+            t.fleet_event_code,
+            t.fleet_event_date,
+            t.fleet_event_description,
+            t.fleet_event_status,
+            t.fleet_event_supplier
+        FROM forecast.fact_cost_line_daily f
+        INNER JOIN forecast.dim_date d ON d.date_id = f.date_id
+        INNER JOIN forecast.dim_vehicle v ON v.vehicle_id = f.vehicle_id
+        INNER JOIN forecast.dim_cost_type dim_cost_type ON f.cost_type_id = dim_cost_type.cost_type_id
+        LEFT JOIN forecast.dim_fleet_event t ON t.fleet_event_fleet_key = v.vehicle_key AND t.fleet_event_date = d.date
         WHERE UPPER(dim_cost_type.cost_type_code) = '{req.cost_type_code.upper()}'
-            AND d.[date] >= '{req.start_date.strftime('%Y-%m-%d')}'
-            AND d.[date] <= '{req.end_date.strftime('%Y-%m-%d')}'
+            AND d.date >= '{req.start_date.strftime('%Y-%m-%d')}'
+            AND d.date <= '{req.end_date.strftime('%Y-%m-%d')}'
             {vehicle_filter}
-        ORDER BY d.[date], f.vehicle_id
+        ORDER BY d.date, f.vehicle_id
         """
 
         with self.engine.connect() as conn:
@@ -131,6 +125,9 @@ class OthersRepository:
         if df.empty:
             logger.warning("No forecast data to insert")
             return 0
+        # Add schema qualification if not present
+        if '.' not in table:
+            table = f"{self.schema}.{table}"
         required_cols = ['vehicle_id', 'date_key', 'p10_amount', 'p50_amount', 'p90_amount', 'source_model']
         missing_cols = [c for c in required_cols if c not in df.columns]
         if missing_cols:
@@ -175,7 +172,7 @@ class OthersRepository:
                 cols_str = ', '.join(cols)
                 insert_query = f"""
                 INSERT INTO {table} ({cols_str}, generated_at)
-                VALUES ({placeholders}, SYSUTCDATETIME())
+                VALUES ({placeholders}, NOW() AT TIME ZONE 'UTC')
                 """
                 conn.execute(text(insert_query), insert_data)
                 logger.info(f"Inserted {len(insert_data)} OTHERS forecast rows")
@@ -184,6 +181,9 @@ class OthersRepository:
     def purge_forecasts(self, table: str, date_column: str, cost_type_id: int,
                         model_version: str, horizon_months: Optional[int] = None,
                         purge_from: Optional[int] = None, purge_to: Optional[int] = None) -> int:
+        # Add schema qualification if not present
+        if '.' not in table:
+            table = f"{self.schema}.{table}"
         conditions = [
             f"cost_type_id = {cost_type_id}",
             f"model_version = '{model_version}'"

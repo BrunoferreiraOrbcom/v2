@@ -95,7 +95,7 @@ def main():
     try:
         # Load configuration
         config_obj = config.get_config(args.tenant)
-        logger.info(f"Loaded config: server={config_obj.sql_server}, db={config_obj.sql_database}")
+        logger.info(f"Loaded config: host={config_obj.pg_host}, db={config_obj.pg_database}")
         
         # Override config with CLI arguments
         horizon_months = args.horizon_months or config_obj.horizon_months
@@ -105,7 +105,7 @@ def main():
         
         # Create database engine and repository
         engine = db.get_engine(config_obj)
-        repo = TollsRepository(engine)
+        repo = TollsRepository(engine, schema=config_obj.schema)
         costs_repo = CostsRepository(engine, schema=config_obj.schema)
         
         # Resolve tolls cost type ID

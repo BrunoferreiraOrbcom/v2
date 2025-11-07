@@ -5,12 +5,13 @@ Provides tenant-specific database connection strings and configurations.
 import os
 from dotenv import load_dotenv
 from typing import Dict, List, Optional
+from urllib.parse import quote_plus
 
 load_dotenv()
 
 
 class TenantConfig:
-    """Manages multi-tenant database configurations."""
+    """Manages multi-tenant database configurations for PostgreSQL."""
     
     @staticmethod
     def get_available_tenants() -> List[str]:
@@ -22,23 +23,23 @@ class TenantConfig:
         """
         tenants = set()
         for key in os.environ.keys():
-            if key.endswith("_SQL_SERVER"):
-                tenant_name = key.replace("_SQL_SERVER", "")
-                # Exclude legacy SQL_SERVER variable
-                if tenant_name != "SQL":
+            if key.endswith("_PG_HOST"):
+                tenant_name = key.replace("_PG_HOST", "")
+                # Exclude legacy PG_HOST variable
+                if tenant_name != "PG":
                     tenants.add(tenant_name)
         return sorted(list(tenants))
     
     @staticmethod
     def get_connection_string(tenant_name: str) -> str:
         """
-        Get ODBC connection string for a specific tenant.
+        Get PostgreSQL connection string for a specific tenant.
         
         Args:
             tenant_name: Name of the tenant (case-insensitive).
             
         Returns:
-            ODBC connection string.
+            PostgreSQL connection string (libpq format).
             
         Raises:
             ValueError: If tenant configuration is incomplete or missing.
@@ -46,13 +47,14 @@ class TenantConfig:
         tenant_name = tenant_name.upper()
         prefix = f"{tenant_name}_"
         
-        server = os.getenv(f"{prefix}SQL_SERVER")
-        database = os.getenv(f"{prefix}SQL_DATABASE")
-        username = os.getenv(f"{prefix}SQL_USERNAME")
-        password = os.getenv(f"{prefix}SQL_PASSWORD")
-        driver = os.getenv(f"{prefix}SQL_DRIVER", "ODBC Driver 17 for SQL Server")
+        host = os.getenv(f"{prefix}PG_HOST")
+        port = os.getenv(f"{prefix}PG_PORT", "5432")
+        database = os.getenv(f"{prefix}PG_DATABASE")
+        username = os.getenv(f"{prefix}PG_USERNAME")
+        password = os.getenv(f"{prefix}PG_PASSWORD")
+        sslmode = os.getenv(f"{prefix}PG_SSLMODE", "prefer")
         
-        if not all([server, database, username, password]):
+        if not all([host, database, username, password]):
             available = TenantConfig.get_available_tenants()
             raise ValueError(
                 f"Missing configuration for tenant: {tenant_name}\n"
@@ -60,24 +62,26 @@ class TenantConfig:
             )
         
         return (
-            f"DRIVER={{{driver}}};"
-            f"SERVER={server};"
-            f"DATABASE={database};"
-            f"UID={username};"
-            f"PWD={password}"
+            f"host={host} "
+            f"port={port} "
+            f"dbname={database} "
+            f"user={username} "
+            f"password={password} "
+            f"sslmode={sslmode}"
         )
     
     @staticmethod
-    def get_sqlalchemy_url(tenant_name: str, trust_certificate: bool = True) -> str:
+    def get_sqlalchemy_url(tenant_name: str, sslmode: Optional[str] = None) -> str:
         """
         Get SQLAlchemy connection URL for a specific tenant.
         
         Args:
             tenant_name: Name of the tenant (case-insensitive).
-            trust_certificate: Whether to trust server certificate.
+            sslmode: SSL mode for connection (prefer, require, disable, etc.).
+                    If None, uses environment variable or defaults to 'prefer'.
             
         Returns:
-            SQLAlchemy connection URL.
+            SQLAlchemy connection URL for PostgreSQL.
             
         Raises:
             ValueError: If tenant configuration is incomplete or missing.
@@ -85,26 +89,33 @@ class TenantConfig:
         tenant_name = tenant_name.upper()
         prefix = f"{tenant_name}_"
         
-        server = os.getenv(f"{prefix}SQL_SERVER")
-        database = os.getenv(f"{prefix}SQL_DATABASE")
-        username = os.getenv(f"{prefix}SQL_USERNAME")
-        password = os.getenv(f"{prefix}SQL_PASSWORD")
-        driver = os.getenv(f"{prefix}SQL_DRIVER", "ODBC Driver 17 for SQL Server")
+        host = os.getenv(f"{prefix}PG_HOST")
+        port = os.getenv(f"{prefix}PG_PORT", "5432")
+        database = os.getenv(f"{prefix}PG_DATABASE")
+        username = os.getenv(f"{prefix}PG_USERNAME")
+        password = os.getenv(f"{prefix}PG_PASSWORD")
         
-        if not all([server, database, username, password]):
+        if sslmode is None:
+            sslmode = os.getenv(f"{prefix}PG_SSLMODE", "prefer")
+        
+        if not all([host, database, username, password]):
             available = TenantConfig.get_available_tenants()
             raise ValueError(
                 f"Missing configuration for tenant: {tenant_name}\n"
                 f"Available tenants: {', '.join(available)}"
             )
         
+        # URL-encode username and password to handle special characters
+        username_encoded = quote_plus(username)
+        password_encoded = quote_plus(password)
+        
         url = (
-            f"mssql+pyodbc://{username}:{password}@{server}/{database}"
-            f"?driver={driver.replace(' ', '+')}"
+            f"postgresql+psycopg2://{username_encoded}:{password_encoded}"
+            f"@{host}:{port}/{database}"
         )
         
-        if trust_certificate:
-            url += "&TrustServerCertificate=yes"
+        if sslmode:
+            url += f"?sslmode={sslmode}"
         
         return url
     
@@ -127,14 +138,15 @@ class TenantConfig:
         
         config = {
             "tenant": tenant_name,
-            "server": os.getenv(f"{prefix}SQL_SERVER"),
-            "database": os.getenv(f"{prefix}SQL_DATABASE"),
-            "username": os.getenv(f"{prefix}SQL_USERNAME"),
-            "password": os.getenv(f"{prefix}SQL_PASSWORD"),
-            "driver": os.getenv(f"{prefix}SQL_DRIVER", "ODBC Driver 17 for SQL Server")
+            "host": os.getenv(f"{prefix}PG_HOST"),
+            "port": os.getenv(f"{prefix}PG_PORT", "5432"),
+            "database": os.getenv(f"{prefix}PG_DATABASE"),
+            "username": os.getenv(f"{prefix}PG_USERNAME"),
+            "password": os.getenv(f"{prefix}PG_PASSWORD"),
+            "sslmode": os.getenv(f"{prefix}PG_SSLMODE", "prefer")
         }
         
-        if not all([config["server"], config["database"], config["username"], config["password"]]):
+        if not all([config["host"], config["database"], config["username"], config["password"]]):
             available = TenantConfig.get_available_tenants()
             raise ValueError(
                 f"Missing configuration for tenant: {tenant_name}\n"
@@ -168,7 +180,7 @@ class TenantConfig:
             print("Available tenants:")
             for tenant in tenants:
                 config = TenantConfig.get_config(tenant)
-                print(f"  - {tenant}: {config['database']} on {config['server']}")
+                print(f"  - {tenant}: {config['database']} on {config['host']}:{config['port']}")
         else:
             print("No tenants configured in .env file")
 

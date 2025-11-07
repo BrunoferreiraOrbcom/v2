@@ -54,7 +54,7 @@ def main():
 
     cfg = config.get_config(args.tenant)
     engine = db.get_engine(cfg)
-    repo = TaxesRepository(engine)
+    repo = TaxesRepository(engine, schema=cfg.schema)
     costs_repo = CostsRepository(engine, schema=cfg.schema)
     cost_type_id = repo.resolve_cost_type_id([args.cost_type_code])
 

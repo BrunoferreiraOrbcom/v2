@@ -27,8 +27,9 @@ class TollsDataRequest:
 class TollsRepository:
     """Repository for tolls data operations."""
 
-    def __init__(self, engine: Engine):
+    def __init__(self, engine: Engine, schema: str = "forecast"):
         self.engine = engine
+        self.schema = schema
 
     def resolve_tolls_cost_type_id(self, codes: List[str]) -> int:
         """
@@ -37,10 +38,11 @@ class TollsRepository:
         """
         codes_str = "', '".join(codes)
         query = f"""
-        SELECT TOP 1 cost_type_id 
-        FROM dim_cost_type 
+        SELECT cost_type_id 
+        FROM {self.schema}.dim_cost_type 
         WHERE cost_type_code IN ('{codes_str}')
         ORDER BY cost_type_id
+        LIMIT 1
         """
         
         with self.engine.connect() as conn:
@@ -69,59 +71,57 @@ class TollsRepository:
 
         # Extended query with tolls-specific features
         query = f"""
-        WITH MileageDiff AS (
+         WITH mileage AS (
             SELECT
-                FleetId,
-                YEAR([Data]) AS [Year],
-                MONTH([Data]) AS [Month],
-                IIF(Kms - LAG(Kms) OVER (PARTITION BY FleetId ORDER BY [Data]) <= 0, NULL, 
-                    Kms - LAG(Kms) OVER (PARTITION BY FleetId ORDER BY [Data])) AS KmsDiff
-            FROM JAT_FM_ORB_AI.dbo.FM_FLEET_MILEAGE
-        ), TollsData AS (
-            SELECT
-                FleetId,
-                DateStart,
-                DateEnd,
-                PlaceStart,
-                PlaceEnd,
-                [Service],
-                IsPersonal
-            FROM JAT_FM_ORB_AI.dbo.FM_TOLLS_EXPENSES
+                fleet_milage_fleet_key AS fleet_key,
+                EXTRACT(YEAR FROM fleet_milage_date)::int  AS year,
+                EXTRACT(MONTH FROM fleet_milage_date)::int AS month,
+                SUM(fleet_milage_kmsfromlast) AS total_kms
+            FROM forecast.dim_fleet_mileage
+            GROUP BY
+                fleet_milage_fleet_key,
+                EXTRACT(YEAR FROM fleet_milage_date),
+                EXTRACT(MONTH FROM fleet_milage_date)
+            ORDER BY
+                fleet_milage_fleet_key,
+                year,
+                month
         )
-        SELECT 
-            d.[date] AS dt,
+        SELECT d.date AS dt,
             f.date_id AS date_key,
             f.vehicle_id,
-            CAST(f.amount AS FLOAT) AS amount,
+            v.vehicle_key,
+            CAST(f.amount AS double precision) AS amount,
             d.day_in_month,
             d.workdays_in_month,
             (
-                SELECT AVG(KmsDiff) 
-                FROM MileageDiff
-                WHERE MileageDiff.Year = d.year
-                    AND MileageDiff.Month = d.Month
-                    AND MileageDiff.FleetId = v.vehicle_key
+                    SELECT AVG(total_kms) 
+                    FROM mileage
+                    WHERE mileage.Year = d.year
+                        AND mileage.Month = d.Month
+                        AND mileage.fleet_key = v.vehicle_key
             ) AS avg_monthly_kms,
-            (d.year - v.manufacture_year) AS car_age,
+            (d.year - v.manufacture_year) car_age,
             v.vehicle_type,
             v.brand,
             v.model,
-            v.Fuel,
-            t.DateStart,
-            t.DateEnd,
-            t.PlaceStart,
-            t.PlaceEnd,
-            t.Service,
-            t.IsPersonal
-        FROM fact_cost_line_daily f
-        INNER JOIN dim_date d ON d.date_id = f.date_id
-        INNER JOIN dim_vehicle v ON v.vehicle_id = f.vehicle_id
-        LEFT JOIN TollsData t ON t.FleetId = v.vehicle_key AND CAST(t.DateStart AS DATE) = d.[date]
+            v.Fuel as fuel,
+            t.fleet_toll_expenses_date_start as DateStart,
+            t.fleet_toll_expenses_date_end as DateEnd,
+            t.fleet_toll_expenses_place_start as PlaceStart,
+            t.fleet_toll_expenses_place_end as PlaceEnd,
+            'Service',
+            t.fleet_toll_expenses_is_personal as IsPersonal
+        FROM forecast.fact_cost_line_daily f
+        INNER JOIN forecast.dim_date d ON d.date_id = f.date_id
+        INNER JOIN forecast.dim_vehicle v ON v.vehicle_id = f.vehicle_id
+        INNER JOIN forecast.dim_cost_type dim_cost_type ON f.cost_type_id = dim_cost_type.cost_type_id
+        LEFT JOIN forecast.dim_fleet_toll_expenses t ON t.fleet_toll_expenses_fleet_key = v.vehicle_key AND t.fleet_toll_expenses_date_start::date = d.date
         WHERE f.cost_type_id = {req.cost_type_id}
-            AND d.[date] >= '{req.start_date.strftime('%Y-%m-%d')}'
-            AND d.[date] <= '{req.end_date.strftime('%Y-%m-%d')}'
+            AND d.date >= '{req.start_date.strftime('%Y-%m-%d')}'
+            AND d.date <= '{req.end_date.strftime('%Y-%m-%d')}'
             {vehicle_filter}
-        ORDER BY d.[date], f.vehicle_id
+        ORDER BY d.date, f.vehicle_id
         """
 
         with self.engine.connect() as conn:
@@ -164,6 +164,10 @@ class TollsRepository:
         if df.empty:
             logger.warning("No forecast data to insert")
             return 0
+
+        # Add schema qualification if not present
+        if '.' not in table:
+            table = f"{self.schema}.{table}"
 
         # Ensure required columns
         required_cols = ['vehicle_id', 'date_key', 'p10_amount', 'p50_amount', 'p90_amount', 'source_model']
@@ -221,7 +225,7 @@ class TollsRepository:
                 
                 insert_query = f"""
                 INSERT INTO {table} ({columns_str}, generated_at)
-                VALUES ({values_placeholders}, SYSUTCDATETIME())
+                VALUES ({values_placeholders}, NOW() AT TIME ZONE 'UTC')
                 """
                 
                 conn.execute(text(insert_query), insert_data)
@@ -236,6 +240,10 @@ class TollsRepository:
         Delete forecast records matching the specified criteria.
         Returns the number of rows deleted.
         """
+        # Add schema qualification if not present
+        if '.' not in table:
+            table = f"{self.schema}.{table}"
+            
         conditions = [
             f"cost_type_id = {cost_type_id}",
             f"model_version = '{model_version}'"

@@ -1,5 +1,5 @@
 """
-Database engine and session helpers for SQL Server using SQLAlchemy + pyodbc.
+Database engine and session helpers for PostgreSQL using SQLAlchemy + psycopg2.
 """
 from __future__ import annotations
 
@@ -12,24 +12,48 @@ from config import AppConfig
 
 
 def build_connection_string(cfg: AppConfig) -> str:
-    params = {
-        "DRIVER": cfg.odbc_driver,
-        "SERVER": cfg.sql_server,
-        "DATABASE": cfg.sql_database,
-        "TrustServerCertificate": "yes" if cfg.trust_server_certificate else "no",
-    }
-
-    if cfg.sql_username and cfg.sql_password:
-        params.update({"UID": cfg.sql_username, "PWD": cfg.sql_password})
+    """
+    Build PostgreSQL connection string for SQLAlchemy.
+    
+    Format: postgresql+psycopg2://username:password@host:port/database?sslmode=...
+    """
+    username = quote_plus(cfg.pg_username) if cfg.pg_username else ""
+    password = quote_plus(cfg.pg_password) if cfg.pg_password else ""
+    host = cfg.pg_host
+    port = cfg.pg_port
+    database = cfg.pg_database
+    sslmode = cfg.pg_sslmode
+    
+    # Build base connection string
+    if username and password:
+        auth = f"{username}:{password}@"
     else:
-        # Use Windows auth if no username/password provided
-        params.update({"Trusted_Connection": "yes"})
-
-    odbc_str = ";".join(f"{k}={v}" for k, v in params.items())
-    return f"mssql+pyodbc:///?odbc_connect={quote_plus(odbc_str)}"
+        auth = ""
+    
+    conn_str = f"postgresql+psycopg2://{auth}{host}:{port}/{database}"
+    
+    # Add SSL mode if specified
+    if sslmode:
+        conn_str += f"?sslmode={sslmode}"
+    
+    return conn_str
 
 
 def get_engine(cfg: AppConfig) -> Engine:
+    """
+    Create SQLAlchemy engine for PostgreSQL.
+    
+    Args:
+        cfg: Application configuration with PostgreSQL connection details.
+        
+    Returns:
+        SQLAlchemy Engine instance.
+    """
     conn = build_connection_string(cfg)
-    engine = create_engine(conn, fast_executemany=True, pool_pre_ping=True)
+    engine = create_engine(
+        conn,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10
+    )
     return engine

@@ -5,9 +5,10 @@ Test script to check fuel forecast results for a single vehicle.
 """
 
 import pandas as pd
-import pyodbc
+from sqlalchemy import create_engine, text
 import os
 from dotenv import load_dotenv
+from src import db, config
 
 # Load environment
 load_dotenv()
@@ -15,28 +16,29 @@ load_dotenv()
 def check_fuel_results():
     """Check latest fuel forecast results."""
     
-    # Connect to database
-    conn_str = f"Driver=ODBC Driver 17 for SQL Server;Server={os.getenv('SQL_SERVER')};Database={os.getenv('SQL_DATABASE')};Trusted_Connection=yes;"
-    conn = pyodbc.connect(conn_str)
+    # Connect to database using SQLAlchemy
+    cfg = config.get_config()
+    engine = db.get_engine(cfg)
     
     # Query recent forecasts for one vehicle
     query = """
-    SELECT TOP 50
+    SELECT 
         f.date_id,
         f.vehicle_id,
         f.p50,
         f.source_model
-    FROM dbo.forecast_cost_monthly f
+    FROM forecast_cost_monthly f
     WHERE f.cost_type_id = 1  -- fuel
       AND f.model_version = 'v1'
       AND f.horizon_months = 12
-      AND f.vehicle_id = (SELECT TOP 1 vehicle_id FROM dbo.forecast_cost_monthly WHERE cost_type_id = 1 ORDER BY generated_at DESC)
+      AND f.vehicle_id = (SELECT vehicle_id FROM forecast_cost_monthly WHERE cost_type_id = 1 ORDER BY generated_at DESC LIMIT 1)
     ORDER BY f.date_id
+    LIMIT 50
     """
     
-    cursor = conn.cursor()
-    cursor.execute(query)
-    rows = cursor.fetchall()
+    with engine.connect() as conn:
+        result = conn.execute(text(query))
+        rows = result.fetchall()
     
     if rows:
         print("Recent Fuel Forecasts (Single Vehicle):")
@@ -61,7 +63,7 @@ def check_fuel_results():
     else:
         print("No forecast data found.")
     
-    conn.close()
+    engine.dispose()
 
 if __name__ == "__main__":
     check_fuel_results()

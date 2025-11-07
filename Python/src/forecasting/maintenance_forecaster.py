@@ -77,7 +77,7 @@ class MaintenanceForecaster:
             'vehicle_type': 'first',
             'brand': 'first',
             'model': 'first',
-            'Fuel': 'first',
+            'fuel': 'first',
             'has_event': 'sum'
         }).reset_index()
         monthly = monthly.rename(columns={'has_event': 'event_count'})

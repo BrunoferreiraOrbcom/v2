@@ -14,14 +14,14 @@ class FuelDataRequest:
     cost_type_id: int
     start_date: str  # ISO date
     end_date: str    # ISO date
-    schema: str = "dbo"
+    schema: str = "forecast"
 
 
 class CostsRepository:
     def __init__(
         self,
         engine: Engine,
-        schema: str = "dbo",
+        schema: str = "forecast",
         forecast_table: str | None = None,
         scenario_table: str | None = None,
     ) -> None:
@@ -53,11 +53,12 @@ class CostsRepository:
             in_params = ",".join([f":c{i}" for i in range(len(codes_list))])
             sql_dyn = text(
                 f"""
-                SELECT TOP 1 cost_type_id
+                SELECT cost_type_id
                 FROM {self.schema}.dim_cost_type
                 WHERE UPPER(cost_type_code) IN ({in_params})
                    OR UPPER(cost_type_name) IN ({in_params})
                 ORDER BY cost_type_id
+                LIMIT 1
                 """
             )
             bind = {f"c{i}": v for i, v in enumerate(codes_list)}
@@ -67,39 +68,48 @@ class CostsRepository:
     def load_daily_fuel(self, req: FuelDataRequest) -> pd.DataFrame:
         sql = text(
             f"""
-            WITH MileageDiff AS (
+             WITH mileage AS (
                 SELECT
-                    FleetId,
-                    YEAR([Data]) AS [Year],
-                    MONTH([Data]) AS [Month],
-                    IIF(Kms - LAG(Kms) OVER (PARTITION BY FleetId ORDER BY [Data]) <= 0, NULL,
-                        Kms - LAG(Kms) OVER (PARTITION BY FleetId ORDER BY [Data])) AS KmsDiff
-                FROM JAT_FM_ORB_AI.dbo.FM_FLEET_MILEAGE
-            )
-            SELECT d.[date] AS dt,
-                   f.date_id AS date_key,
-                   f.vehicle_id,
-                   CAST(f.amount AS FLOAT) AS amount,
-                   d.day_in_month,
-                   d.workdays_in_month,
-                   (
-                        SELECT AVG(KmsDiff)
-                        FROM MileageDiff m
-                        WHERE m.Year = d.year
-                          AND m.Month = d.Month
-                          AND m.FleetId = v.vehicle_key
-                   ) AS avg_monthly_kms,
-                   (d.year - v.manufacture_year) AS car_age,
-                   v.vehicle_type,
-                   v.brand,
-                   v.model,
-                   v.fuel
-            FROM {self.schema}.fact_cost_line_daily f
-            INNER JOIN {self.schema}.dim_date d ON d.date_id = f.date_id
-            INNER JOIN {self.schema}.dim_vehicle v ON v.vehicle_id = f.vehicle_id
+                        fleet_milage_fleet_key AS fleet_key,
+                        EXTRACT(YEAR FROM fleet_milage_date)::int  AS year,
+                        EXTRACT(MONTH FROM fleet_milage_date)::int AS month,
+                        SUM(fleet_milage_kmsfromlast) AS total_kms
+                    FROM forecast.dim_fleet_mileage
+                    GROUP BY
+                        fleet_milage_fleet_key,
+                        EXTRACT(YEAR FROM fleet_milage_date),
+                        EXTRACT(MONTH FROM fleet_milage_date)
+                    ORDER BY
+                        fleet_milage_fleet_key,
+                        year,
+                        month
+                )
+                SELECT d.date AS dt,
+                    f.date_id AS date_key,
+                    f.vehicle_id,
+                    v.vehicle_key,
+                    CAST(f.amount AS double precision) AS amount,
+                    d.day_in_month,
+                    d.workdays_in_month,
+                    (
+                            SELECT AVG(total_kms) 
+                            FROM mileage
+                            WHERE mileage.Year = d.year
+                                AND mileage.Month = d.Month
+                                AND mileage.fleet_key = v.vehicle_key
+                    ) AS avg_monthly_kms,
+                    (d.year - v.manufacture_year) car_age,
+                    v.vehicle_type,
+                    v.brand,
+                    v.model,
+                    v.Fuel
+                FROM {self.schema}.fact_cost_line_daily f
+                INNER JOIN {self.schema}.dim_date d ON d.date_id = f.date_id
+                INNER JOIN {self.schema}.dim_vehicle v ON v.vehicle_id = f.vehicle_id
+                INNER JOIN {self.schema}.dim_cost_type dim_cost_type ON f.cost_type_id = dim_cost_type.cost_type_id
             WHERE f.cost_type_id = :cost_type_id
-              AND d.[date] BETWEEN :start_date AND :end_date
-            ORDER BY d.[date], f.vehicle_id
+              AND d.date BETWEEN :start_date AND :end_date
+            ORDER BY d.date, f.vehicle_id
             """
         )
         with self.engine.begin() as con:

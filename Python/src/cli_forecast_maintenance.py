@@ -74,14 +74,14 @@ def main():
 
     try:
         cfg = config.get_config(args.tenant)
-        log.info(f"Loaded config: server={cfg.sql_server}, db={cfg.sql_database}")
+        log.info(f"Loaded config: host={cfg.pg_host}, db={cfg.pg_database}")
 
         horizon = args.horizon_months or cfg.horizon_months
         min_hist = args.min_months_history or cfg.min_months_history
         log.info(f"Forecast parameters: horizon={horizon}, min_history={min_hist}")
 
         engine = db.get_engine(cfg)
-        repo = MaintenanceRepository(engine)
+        repo = MaintenanceRepository(engine, schema=cfg.schema)
         costs_repo = CostsRepository(engine, schema=cfg.schema)
 
         # Resolve maintenance cost_type_id

@@ -557,7 +557,7 @@ class TollsForecaster:
             'vehicle_type': 'first',
             'brand': 'first',
             'model': 'first',
-            'Fuel': 'first'
+            'fuel': 'first'
         }
         
         # Tolls-specific aggregations
@@ -713,8 +713,8 @@ class TollsForecaster:
             exog_features.append('start_hour')
         
         # Encode categorical features
-        if 'Fuel' in vehicle_data.columns:
-            vehicle_data['fuel_diesel'] = (vehicle_data['Fuel'] == 'Diesel').astype(int)
+        if 'fuel' in vehicle_data.columns:
+            vehicle_data['fuel_diesel'] = (vehicle_data['fuel'] == 'Diesel').astype(int)
             exog_features.append('fuel_diesel')
         
         # Add categorical encodings for route patterns if available

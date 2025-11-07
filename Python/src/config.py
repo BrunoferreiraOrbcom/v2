@@ -15,14 +15,14 @@ load_dotenv()
 
 @dataclass
 class AppConfig:
-    # SQL Server connection
-    sql_server: str
-    sql_database: str
-    sql_username: str | None = None
-    sql_password: str | None = None
-    odbc_driver: str = "ODBC Driver 17 for SQL Server"
-    trust_server_certificate: bool = True
-    schema: str = "dbo"
+    # PostgreSQL connection
+    pg_host: str
+    pg_port: int
+    pg_database: str
+    pg_username: str
+    pg_password: str
+    pg_sslmode: str = "prefer"
+    schema: str = "forecast"
 
     # Forecast target table and parameters
     forecast_table: str = os.getenv("FORECAST_TABLE", "forecast_cost_monthly")
@@ -91,7 +91,7 @@ def get_config(tenant_name: str | None = None) -> AppConfig:
     Args:
         tenant_name: Optional tenant name for multi-tenant support.
                     If provided, uses tenant-specific environment variables.
-                    If None, falls back to legacy SQL_* variables.
+                    If None, falls back to legacy PG_* variables.
     
     Returns:
         AppConfig instance with database connection details.
@@ -101,38 +101,41 @@ def get_config(tenant_name: str | None = None) -> AppConfig:
         tenant_name = tenant_name.upper()
         prefix = f"{tenant_name}_"
         
-        server = os.getenv(f"{prefix}SQL_SERVER")
-        database = os.getenv(f"{prefix}SQL_DATABASE")
-        username = os.getenv(f"{prefix}SQL_USERNAME")
-        password = os.getenv(f"{prefix}SQL_PASSWORD")
-        driver = os.getenv(f"{prefix}SQL_DRIVER", "ODBC Driver 17 for SQL Server")
+        host = os.getenv(f"{prefix}PG_HOST")
+        port = os.getenv(f"{prefix}PG_PORT", "5432")
+        database = os.getenv(f"{prefix}PG_DATABASE")
+        username = os.getenv(f"{prefix}PG_USERNAME")
+        password = os.getenv(f"{prefix}PG_PASSWORD")
+        sslmode = os.getenv(f"{prefix}PG_SSLMODE", "prefer")
         
-        if not server or not database:
+        if not all([host, database, username, password]):
             raise ValueError(
                 f"Missing configuration for tenant: {tenant_name}\n"
-                f"Required: {prefix}SQL_SERVER, {prefix}SQL_DATABASE"
+                f"Required: {prefix}PG_HOST, {prefix}PG_DATABASE, "
+                f"{prefix}PG_USERNAME, {prefix}PG_PASSWORD"
             )
     else:
-        # Legacy mode: use standard SQL_* variables
-        server = os.getenv("SQL_SERVER")
-        database = os.getenv("SQL_DATABASE")
-        username = os.getenv("SQL_USERNAME")
-        password = os.getenv("SQL_PASSWORD")
-        driver = os.getenv("SQL_ODBC_DRIVER") or os.getenv("SQL_DRIVER", "ODBC Driver 17 for SQL Server")
+        # Legacy mode: use standard PG_* variables
+        host = os.getenv("PG_HOST") or os.getenv("POSTGRES_HOST")
+        port = os.getenv("PG_PORT") or os.getenv("POSTGRES_PORT", "5432")
+        database = os.getenv("PG_DATABASE") or os.getenv("POSTGRES_DB")
+        username = os.getenv("PG_USERNAME") or os.getenv("POSTGRES_USER")
+        password = os.getenv("PG_PASSWORD") or os.getenv("POSTGRES_PASSWORD")
+        sslmode = os.getenv("PG_SSLMODE", "prefer")
         
-        if not server or not database:
+        if not all([host, database, username, password]):
             raise ValueError(
-                "Missing SQL_SERVER or SQL_DATABASE environment variables. "
-                "Configure a .env file or environment variables."
+                "Missing PostgreSQL configuration. Required environment variables:\n"
+                "PG_HOST (or POSTGRES_HOST), PG_DATABASE (or POSTGRES_DB),\n"
+                "PG_USERNAME (or POSTGRES_USER), PG_PASSWORD (or POSTGRES_PASSWORD)\n"
+                "Configure a .env file or set environment variables."
             )
     
-    trust = os.getenv("SQL_TRUST_SERVER_CERTIFICATE", "true").lower() in {"1", "true", "yes"}
-
     return AppConfig(
-        sql_server=server,
-        sql_database=database,
-        sql_username=username,
-        sql_password=password,
-        odbc_driver=driver,
-        trust_server_certificate=trust,
+        pg_host=host,
+        pg_port=int(port),
+        pg_database=database,
+        pg_username=username,
+        pg_password=password,
+        pg_sslmode=sslmode,
     )

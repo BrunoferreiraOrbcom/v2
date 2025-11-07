@@ -49,7 +49,7 @@ def main():
 
     cfg = config.get_config(args.tenant)
     engine = db.get_engine(cfg)
-    repo = InspectRepository(engine)
+    repo = InspectRepository(engine, schema=cfg.schema)
 
     # Resolve cost_type_id
     cost_type_id = repo.resolve_cost_type_id([args.cost_type_code])

@@ -48,7 +48,7 @@ def main():
 
     cfg = config.get_config(args.tenant)
     engine = db.get_engine(cfg)
-    repo = AccidentRepository(engine)
+    repo = AccidentRepository(engine, schema=cfg.schema)
     cost_type_id = repo.resolve_cost_type_id([args.cost_type_code])
 
     if args.purge or args.purge_only:
